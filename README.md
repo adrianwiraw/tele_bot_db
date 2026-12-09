@@ -28,7 +28,7 @@ Chatbot Telegram berbasis **Python**, **Google Gemini (`google-genai`)**, dan **
 6. **Penyusunan Jawaban & Export Excel (`main.py`):**
    - Hasil fungsi dikembalikan ke sesi Gemini untuk dirangkum menjadi balasan yang rapi.
    - Bot mengirim balasan teks ke Telegram (dengan *fallback* tanpa `parse_mode="Markdown"` jika karakter tertentu memicu error *parsing* Markdown).
-   - Jika `export_ke_excel` terpanggil dan `laporan_pelanggan.xlsx` tersedia, bot mengirim status `upload_document`, mengunggah file `.xlsx` ke chat, lalu menghapus file lokal (`os.remove`) setelah terkirim.
+   - Jika `export_ke_excel` terpanggil dan `laporan.xlsx` tersedia, bot mengirim status `upload_document`, mengunggah file `.xlsx` ke chat, lalu menghapus file lokal (`os.remove`) setelah terkirim.
 
 ### 2. Alur Konfirmasi Hapus Data
 
