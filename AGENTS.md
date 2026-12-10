@@ -6,13 +6,13 @@ Python, Google Gemini, MySQL, dan Docker.
 
 ## Versi Saat Ini
 
-- **Versi aktif:** `v1.3.1`
+- **Versi aktif:** `v1.4.1`
 - **Status:** Patch
 - **Tanggal pembaruan:** `2026-12-10`
 - **Ringkasan:** CRUD MySQL melalui Gemini Function Calling, whitelist
-  Telegram User ID, shortcut riwayat audit terbaru/terlama, konfirmasi hapus
-  per ID, CRUD mengikuti 23 kolom Excel, ekspor `.xlsx`, dan Docker Compose
-  di WSL.
+  Telegram User ID, audit aktivitas MySQL terpisah dari Docker logs,
+  shortcut riwayat terbaru/terlama, konfirmasi hapus per ID, CRUD 23 kolom
+  Excel, ekspor `.xlsx`, dan Docker Compose di WSL.
 
 ## Aturan Pembaruan Versi
 
@@ -51,6 +51,16 @@ Gunakan **Conventional Commits** dengan format ringkas berikut:
 ```
 
 ## Riwayat Pembaruan (Changelog)
+
+### `v1.4.1` — 2026-12-10
+
+- `fix(audit):` pisahkan riwayat aktivitas permanen di MySQL dari log runtime
+  aplikasi di Docker Compose.
+
+### `v1.4.0` — 2026-12-10
+
+- `feat(audit):` tampilkan metadata aktivitas baru di `docker compose logs`
+  dan tetap simpan riwayat permanen di MySQL.
 
 ### `v1.3.1` — 2026-12-10
 

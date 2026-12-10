@@ -214,7 +214,9 @@ Telegram, username (jika ada), jenis aksi, ID baris terkait, hasil (`success`,
 `started`. Riwayat mencakup operasi data, perintah `/start` dan `/reset`, serta
 akses yang ditolak. Isi pesan Telegram dan nilai field pelanggan tidak disimpan.
 Shortcut menampilkan waktu dalam WIB dan membedakan `Telegram ID` pelaku dari
-`target ID` baris pelanggan.
+`target ID` baris pelanggan. Riwayat aktivitas hanya tersimpan di MySQL dan
+dibaca melalui `riwayat.py`; `docker compose logs` tetap terpisah untuk log
+runtime aplikasi.
 
 Shortcut untuk menampilkan 20 aktivitas terbaru (default):
 
