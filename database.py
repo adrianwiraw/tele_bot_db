@@ -264,6 +264,7 @@ def get_recent_activity(
 
     direction = "ASC" if oldest_first else "DESC"
     with _connection_cursor(dictionary=True) as (_, cursor):
+        cursor.execute("SET time_zone = '+00:00'")
         cursor.execute(
             "SELECT `created_at`, `telegram_user_id`, `telegram_name`, "
             "`telegram_username`, `action`, `target_id`, `outcome` "

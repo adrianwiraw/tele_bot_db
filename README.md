@@ -12,8 +12,8 @@ Chatbot Telegram berbasis **Python**, **Google Gemini (`google-genai`)**, dan **
 - **Riwayat aktivitas Telegram:** Mencatat ID/nama pengguna, aksi, ID baris
   terkait, hasil, dan waktu ke tabel MySQL `activity_log`, termasuk kegagalan
   dan akses ditolak; isi pesan dan nilai pelanggan tidak dicatat. Lihat
-  aktivitas dengan `docker compose exec -T bot python riwayat.py`; gunakan
-  `--order terlama` untuk urutan terlama terlebih dahulu.
+  aktivitas dengan waktu WIB melalui `docker compose exec -T bot python
+  riwayat.py`; gunakan `--order terlama` untuk urutan terlama terlebih dahulu.
 - **Export ke Excel (`export_ke_excel`):** Mengekspor tabel `pelanggan` menjadi file `.xlsx`, mengirimkannya sebagai dokumen Telegram, lalu menghapus file sementara dari disk.
 - **Kontrol Akses Whitelist:** Membatasi penggunaan bot hanya untuk Telegram User ID yang terdaftar di `ALLOWED_USER_IDS`.
 - **Siap Jalan di Docker:** Terorkestrasi bersama layanan MySQL 8.0 menggunakan `docker-compose.yml` dengan volume data persisten (`mysql_data`); mendukung Docker Engine dan Compose native di WSL tanpa Docker Desktop.

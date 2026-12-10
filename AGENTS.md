@@ -6,8 +6,8 @@ Python, Google Gemini, MySQL, dan Docker.
 
 ## Versi Saat Ini
 
-- **Versi aktif:** `v1.3.0`
-- **Status:** Minor
+- **Versi aktif:** `v1.3.1`
+- **Status:** Patch
 - **Tanggal pembaruan:** `2026-12-10`
 - **Ringkasan:** CRUD MySQL melalui Gemini Function Calling, whitelist
   Telegram User ID, shortcut riwayat audit terbaru/terlama, konfirmasi hapus
@@ -51,6 +51,11 @@ Gunakan **Conventional Commits** dengan format ringkas berikut:
 ```
 
 ## Riwayat Pembaruan (Changelog)
+
+### `v1.3.1` — 2026-12-10
+
+- `fix(cli):` tampilkan waktu audit dalam WIB dan bedakan label Telegram ID
+  dari ID baris pelanggan.
 
 ### `v1.3.0` — 2026-12-10
 

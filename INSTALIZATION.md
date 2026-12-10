@@ -213,6 +213,8 @@ Telegram, username (jika ada), jenis aksi, ID baris terkait, hasil (`success`,
 `failed`, atau `denied`), serta waktu. Aksi yang sedang diproses dapat berstatus
 `started`. Riwayat mencakup operasi data, perintah `/start` dan `/reset`, serta
 akses yang ditolak. Isi pesan Telegram dan nilai field pelanggan tidak disimpan.
+Shortcut menampilkan waktu dalam WIB dan membedakan `Telegram ID` pelaku dari
+`target ID` baris pelanggan.
 
 Shortcut untuk menampilkan 20 aktivitas terbaru (default):
 
@@ -244,7 +246,10 @@ Masukkan password MySQL saat diminta, lalu jalankan query berikut. Ganti
 ```sql
 USE nama_database;
 
-SELECT created_at, telegram_user_id, telegram_name, telegram_username,
+SET time_zone = '+00:00';
+
+SELECT CONVERT_TZ(created_at, '+00:00', '+07:00') AS created_at_wib,
+       telegram_user_id, telegram_name, telegram_username,
        action, target_id, outcome
 FROM activity_log
 ORDER BY created_at DESC

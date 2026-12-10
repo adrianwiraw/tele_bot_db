@@ -1,6 +1,9 @@
 import argparse
+from datetime import timedelta, timezone
 
 from database import get_recent_activity
+
+WIB = timezone(timedelta(hours=7), name="WIB")
 
 
 def _one_line(value: object) -> str:
@@ -43,13 +46,18 @@ def main() -> None:
         actor_id = row["telegram_user_id"] or "-"
         actor_name = _one_line(row["telegram_name"])
         username = row["telegram_username"]
-        actor = f"ID {actor_id} | {actor_name}"
+        actor = f"Telegram ID {actor_id} | {actor_name}"
         if username:
             actor += f" (@{_one_line(username)})"
 
         target_id = row["target_id"]
         target = f" | target ID {target_id}" if target_id is not None else ""
-        timestamp = row["created_at"].strftime("%Y-%m-%d %H:%M:%S")
+        created_at = row["created_at"]
+        if created_at.tzinfo is None:
+            created_at = created_at.replace(tzinfo=timezone.utc)
+        else:
+            created_at = created_at.astimezone(timezone.utc)
+        timestamp = created_at.astimezone(WIB).strftime("%Y-%m-%d %H:%M:%S WIB")
         print(
             f"{timestamp} | {actor} | {_one_line(row['action'])}"
             f"{target} | {_one_line(row['outcome'])}"
