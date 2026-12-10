@@ -6,12 +6,12 @@ Python, Google Gemini, MySQL, dan Docker.
 
 ## Versi Saat Ini
 
-- **Versi aktif:** `v0.1.4`
-- **Status:** Initial release
-- **Tanggal pembaruan:** `2026-12-09`
+- **Versi aktif:** `v1.1.0`
+- **Status:** Minor
+- **Tanggal pembaruan:** `2026-12-10`
 - **Ringkasan:** CRUD MySQL melalui Gemini Function Calling, whitelist
-  Telegram User ID, konfirmasi sebelum hapus data, ekspor Excel `.xlsx`,
-  dan orkestrasi Docker Compose.
+  Telegram User ID, audit aktivitas Telegram, konfirmasi hapus per ID, CRUD
+  mengikuti 23 kolom Excel, ekspor `.xlsx`, dan Docker Compose di WSL.
 
 ## Aturan Pembaruan Versi
 
@@ -50,6 +50,29 @@ Gunakan **Conventional Commits** dengan format ringkas berikut:
 ```
 
 ## Riwayat Pembaruan (Changelog)
+
+### `v1.1.0` — 2026-12-10
+
+- `feat(audit):` simpan ID/nama Telegram, aksi, ID baris, hasil, dan waktu ke
+  tabel `activity_log`, termasuk aktivitas gagal dan akses yang ditolak.
+- `fix(privacy):` batasi audit ke metadata; isi pesan dan nilai field pelanggan
+  tidak disimpan.
+
+### `v1.0.1` — 2026-12-10
+
+- `docs(crud):` jelaskan tambah dan ubah sebagian/seluruh field, pembacaan
+  semua data tanpa filter, serta penghapusan satu baris berdasarkan ID.
+- `docs(docker):` dokumentasikan Docker Engine dan Compose native di WSL tanpa
+  mewajibkan Docker Desktop, termasuk opsi `--tail` untuk log.
+
+### `v1.0.0` — 2026-12-10
+
+- `feat(db):` gunakan 23 kolom workbook Excel pada tabel `pelanggan` dan
+  migrasikan tabel `data_excel` saat startup tanpa menghilangkan baris.
+- `feat(bot):` sesuaikan pencarian, tambah, ubah, hapus, dan instruksi Gemini
+  dengan kolom Excel; tabel lama yang tidak kompatibel disimpan sebagai backup.
+- `fix(logging):` sembunyikan URL request Telegram dari log rutin agar token bot
+  tidak ikut tercatat.
 
 ### `v0.1.4` — 2026-12-09
 

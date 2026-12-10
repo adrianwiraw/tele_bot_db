@@ -28,7 +28,9 @@ Siapkan hal-hal berikut:
 3. **Telegram User ID** setiap orang yang boleh menggunakan bot. ID bisa
    diperiksa melalui bot pencari ID Telegram, misalnya `@userinfobot`.
 4. Pilih salah satu cara menjalankan:
-   - **Docker:** Docker Desktop dengan Docker Compose tersedia.
+   - **Docker:** Docker Engine/CLI dan plugin Docker Compose tersedia. Di
+     Windows, Docker Engine native di WSL dapat digunakan; Docker Desktop
+     tidak diperlukan.
    - **Python langsung:** Python 3.12 dan server MySQL 8.0 yang dapat
      diakses dari komputer ini.
 
@@ -83,66 +85,55 @@ umumnya `localhost`.
 
 ## Instalasi dengan Docker Compose
 
-Jalankan perintah berikut dari direktori proyek di PowerShell:
+Jalankan perintah berikut dari direktori proyek pada terminal Linux WSL yang
+memiliki Docker Engine dan plugin Compose:
 
-```powershell
+```bash
 docker compose up -d --build mysql
 ```
 
 Perintah ini mengunduh/menjalankan MySQL 8.0 dan membuat database dari
-`DB_NAME`. **Tabel `pelanggan` belum dibuat otomatis**, jadi buat tabelnya
-sebelum menjalankan bot.
+`DB_NAME`. Saat bot dijalankan, tabel `pelanggan` dibuat atau dimigrasikan
+otomatis mengikuti 23 kolom workbook Excel.
 
-### Buat tabel `pelanggan`
+### Skema dan migrasi tabel
 
-Jalankan klien MySQL di container. Masukkan nilai `DB_PASSWORD` saat diminta:
+Urutan kolom data mengikuti workbook:
+`KW_IH`, `ASSET_STATUS`, `PERIODE_PS`, `STO`, `TELDA`, `CITEM`,
+`IS_INDIHOME`, `NOTEL`, `ARPU`, `ADDON`, `ADDON_PRICE`, `ALAMAT`,
+`BLN_TGK`, `CEK_BAYAR`, `CEK_HSSP (copy)`, `LOY_PROGRAM`, `NAMA`,
+`NAMA_AM`, `ND_REFERENCE`, `TOT_TGK`, `TREMS_REV`, `TREMS_REV_REF`,
+dan `UNIT (copy)`, ditambah kolom `id` otomatis.
 
-```powershell
-docker compose exec mysql mysql -uroot -p
-```
+Jika ada tabel `data_excel` dengan skema workbook tersebut, bot memindahkannya
+menjadi `pelanggan` tanpa mengubah baris. Jika tabel `pelanggan` lama memiliki
+skema berbeda, bot menyimpannya sebagai `pelanggan_backup_<timestamp>` sebelum
+mengganti skema. Data tabel lama dipertahankan dalam backup dan tidak dipetakan
+otomatis ke kolom Excel.
 
-Setelah masuk ke prompt MySQL, jalankan:
+Build dan jalankan layanan:
 
-```sql
-USE db_bot;
-
-CREATE TABLE IF NOT EXISTS pelanggan (
-    id INT NOT NULL AUTO_INCREMENT PRIMARY KEY,
-    nama VARCHAR(255) NOT NULL,
-    alamat TEXT NOT NULL,
-    no_hp VARCHAR(50) NOT NULL DEFAULT '-',
-    keterangan VARCHAR(255) NOT NULL DEFAULT 'Aktif'
-);
-```
-
-Jika nilai `DB_NAME` bukan `db_bot`, ganti nama database di perintah `USE`.
-Keluar dari prompt MySQL dengan:
-
-```sql
-EXIT;
-```
-
-Lalu build dan jalankan bot:
-
-```powershell
+```bash
 docker compose up -d --build
 ```
 
 Periksa status container dan log:
 
-```powershell
+```bash
 docker compose ps
-docker compose logs -f bot
+docker compose logs -f --tail=5 bot
 ```
 
 Tekan `Ctrl+C` untuk berhenti mengikuti log; ini tidak menghentikan container.
+Opsi `--tail=5` menampilkan lima baris terakhir sebelum mengikuti log baru.
 
 ## Instalasi Python langsung di Windows
 
 Cara ini membutuhkan server MySQL terpasang dan berjalan di komputer atau
-server yang dapat dijangkau. Buat database dan tabel `pelanggan` menggunakan
-akun MySQL, dengan skema SQL yang sama seperti bagian [Buat tabel
-`pelanggan`](#buat-tabel-pelanggan).
+server yang dapat dijangkau. Buat database dan pastikan akun yang digunakan
+memiliki izin membuat serta mengganti tabel. Saat bot mulai, skema
+`pelanggan` akan dibuat atau dimigrasikan seperti dijelaskan pada
+[Skema dan migrasi tabel](#skema-dan-migrasi-tabel).
 
 Dari direktori proyek di PowerShell:
 
@@ -185,10 +176,10 @@ tekan `Ctrl+C`.
 
    ```text
    Cari pelanggan bernama Rina
-   Cari pelanggan yang alamatnya di Jalan Sudirman
-   Tambah data Rina, alamat Jl. Sudirman No. 5, HP 08123456789, keterangan VIP
-   Ubah keterangan pelanggan ID 3 menjadi Lunas
-   Hapus data pelanggan ID 3
+   Cari NOTEL 08123456789 di STO PATI
+   Tambah data NAMA Rina, NOTEL 08123456789, STO PATI, ASSET_STATUS Active
+   Ubah ALAMAT baris ID 3 menjadi Jalan Sudirman No. 5
+   Hapus data ID 3
    Export data ke Excel
    ```
 
@@ -199,18 +190,48 @@ tekan `Ctrl+C`.
 
 ### Operasi data
 
-- **Cari:** bot dapat mencari berdasarkan nama, alamat, atau keterangan, termasuk
-  pencocokan sebagian.
-- **Tambah:** nama dan alamat diperlukan. Jika nomor HP atau keterangan tidak
-  diberikan, aplikasi menggunakan nilai default.
-- **Ubah:** sebutkan ID pelanggan dan field yang ingin diubah. Field yang tidak
-  disebutkan semestinya dibiarkan seperti sebelumnya.
+- **Cari:** isi filter kolom Excel yang ingin dicari; pencocokan bersifat
+  sebagian dan field kosong diabaikan.
+- **Tambah:** sebutkan kolom Excel dan nilainya. Field yang tidak disebutkan
+  dibiarkan `NULL`; nilai angka harus sesuai dengan tipe kolom. Anda dapat
+  mengisi sebagian atau seluruh 23 kolom.
+- **Ubah:** sebutkan ID baris dan field Excel yang ingin diubah. Field kosong
+  tidak diubah, sehingga perubahan sebagian tidak menimpa field lain. Anda
+  juga dapat mengubah seluruh field dalam satu operasi.
 - **Hapus:** periksa detail data yang ditampilkan bot, lalu berikan konfirmasi
   eksplisit dengan ID yang benar, misalnya `Ya, konfirmasi hapus ID 3`. Hapus
-  data bersifat permanen.
+  data bersifat permanen dan hanya menghapus satu baris berdasarkan ID. Bot
+  tidak menyediakan penghapusan seluruh tabel.
 - **Ekspor:** minta bot mengekspor data pelanggan. Bot membuat file Excel dan
   mengirimkannya ke chat; file sementara lokal akan dibersihkan setelah
   pengiriman berhasil.
+
+### Riwayat aktivitas Telegram
+
+Bot menyimpan aktivitas pada tabel MySQL `activity_log`: ID dan nama pengguna
+Telegram, username (jika ada), jenis aksi, ID baris terkait, hasil (`success`,
+`failed`, atau `denied`), serta waktu. Aksi yang sedang diproses dapat berstatus
+`started`. Riwayat mencakup operasi data, perintah `/start` dan `/reset`, serta
+akses yang ditolak. Isi pesan Telegram dan nilai field pelanggan tidak disimpan.
+
+Untuk melihat 100 aktivitas terbaru, buka klien MySQL di container:
+
+```bash
+docker compose exec mysql mysql -uroot -p
+```
+
+Masukkan password MySQL saat diminta, lalu jalankan query berikut. Ganti
+`nama_database` dengan nilai `DB_NAME` dari `.env`:
+
+```sql
+USE nama_database;
+
+SELECT created_at, telegram_user_id, telegram_name, telegram_username,
+       action, target_id, outcome
+FROM activity_log
+ORDER BY created_at DESC
+LIMIT 100;
+```
 
 ## Rotasi Gemini API key
 
@@ -231,14 +252,14 @@ fallback apabila tidak ada key bernomor yang terisi.
 
 Untuk menghentikan layanan Docker:
 
-```powershell
+```bash
 docker compose down
 ```
 
 Database disimpan dalam volume Docker `mysql_data`, sehingga tetap ada setelah
 container dihentikan dengan `docker compose down`. Untuk menjalankan lagi:
 
-```powershell
+```bash
 docker compose up -d
 ```
 
@@ -256,8 +277,9 @@ database. Opsi tersebut dapat menghapus volume data.
     harus memakai host `mysql` di dalam Compose.
   - Python langsung: pastikan MySQL aktif, `DB_HOST` benar, dan user/password
     memiliki akses ke `DB_NAME`.
-- **Tabel atau kolom tidak ditemukan:** pastikan `pelanggan` sudah dibuat dengan
-  kolom `id`, `nama`, `alamat`, `no_hp`, dan `keterangan`.
+- **Tabel atau kolom tidak ditemukan:** periksa log startup bot. Bot perlu akses
+  tulis ke database untuk membuat/memigrasikan tabel `pelanggan` dengan skema
+  workbook Excel.
 - **Gemini menolak request:** periksa validitas key, akses model, kuota, serta
   nama model pada `GEMINI_MODEL` bila variabel itu diatur.
 - **Lihat log Docker:** jalankan `docker compose logs -f bot` dan

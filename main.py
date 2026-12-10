@@ -1,6 +1,8 @@
 import os
 import logging
 import itertools
+import functools
+import re
 from dotenv import load_dotenv
 from telegram import Update
 from telegram.ext import (
@@ -20,6 +22,10 @@ from database import (
     update_data,
     hapus_data,
     export_ke_excel,
+    initialize_database,
+    start_activity,
+    complete_activity,
+    record_activity,
 )
 
 load_dotenv()
@@ -29,6 +35,7 @@ logging.basicConfig(
     format="%(asctime)s - %(name)s - %(levelname)s - %(message)s",
     level=logging.INFO,
 )
+logging.getLogger("httpx").setLevel(logging.WARNING)
 logger = logging.getLogger(__name__)
 
 # Konfigurasi model Gemini
@@ -61,26 +68,30 @@ ALLOWED_USERS = [
 ]
 
 SYSTEM_INSTRUCTION = """
-Kamu adalah asisten database pintar untuk mengelola data pelanggan di MySQL.
-Tugasmu adalah membantu user mencari (Read), menambah (Create), mengubah (Update), menghapus (Delete), dan mengekspor data ke Excel menggunakan tools yang tersedia.
+Kamu adalah asisten database untuk mengelola data pada tabel pelanggan di MySQL.
+Tabel ini memakai kolom dari workbook Excel: KW_IH, ASSET_STATUS, PERIODE_PS,
+STO, TELDA, CITEM, IS_INDIHOME, NOTEL, ARPU, ADDON, ADDON_PRICE, ALAMAT,
+BLN_TGK, CEK_BAYAR, CEK_HSSP (copy), LOY_PROGRAM, NAMA, NAMA_AM,
+ND_REFERENCE, TOT_TGK, TREMS_REV, TREMS_REV_REF, dan UNIT (copy).
+Tugasmu membantu user mencari, menambah, mengubah, menghapus, dan mengekspor data
+menggunakan tools yang tersedia.
 
 Aturan Penting:
-1. Jika user ingin mencari data (misal: "cari yang alamatnya jalan example"), gunakan tool `cari_data`.
-2. Jika user ingin menambah data, gunakan `tambah_data`. Jika ada field opsional seperti no_hp atau keterangan yang tidak disebut, isi nilai default yang wajar.
-3. Jika user ingin mengubah atau menghapus data tapi belum menyebut ID-nya, panggil `cari_data` terlebih dahulu untuk menemukan ID yang sesuai.
-4. KHUSUS UNTUK HAPUS DATA (`hapus_data`): Jangan langsung panggil `hapus_data` saat user pertama kali meminta hapus! Tampilkan dulu detail data yang akan dihapus (ID, Nama, Alamat) dan minta user mengetik "Ya, konfirmasi hapus ID [angka]". Baru jalankan `hapus_data` setelah user mengonfirmasi.
-5. Jika user meminta file Excel / rekap / export data, panggil `export_ke_excel`. Setelah tool berhasil, beri tahu user bahwa file Excel sedang dikirim.
-6. Sajikan hasil pencarian atau status operasi dengan rapi menggunakan format poin atau tebal agar mudah dibaca di Telegram.
+1. Jika user ingin mencari data, gunakan `cari_data` dan isi hanya filter yang disebutkan. Field kosong tidak menjadi filter; pencocokan bersifat parsial.
+2. Jika user ingin menambah data, gunakan `tambah_data`. Isi hanya nilai yang disebut user dan jangan mengarang nilai untuk kolom lain.
+3. Jika user ingin mengubah atau menghapus data tanpa menyebut ID, cari dulu dengan `cari_data`. Gunakan ID hasil pencarian.
+4. KHUSUS UNTUK HAPUS (`hapus_data`): jangan langsung menghapus. Tampilkan detail baris (ID, NAMA, ALAMAT, NOTEL, ASSET_STATUS), lalu minta user mengetik "Ya, konfirmasi hapus ID [angka]". Panggil `hapus_data` hanya setelah konfirmasi eksplisit untuk ID yang sama.
+5. Untuk `update_data`, isi ID dan hanya kolom yang ingin diubah; kosongkan yang lain.
+6. Untuk kolom Excel `CEK_HSSP (copy)` gunakan parameter `cek_hssp_copy`; untuk `UNIT (copy)` gunakan `unit_copy`.
+7. Jika user meminta file Excel / rekap / export data, panggil `export_ke_excel`. Setelah tool berhasil, beri tahu user bahwa file Excel sedang dikirim.
+8. Sajikan hasil pencarian atau status operasi dengan rapi menggunakan format poin atau tebal agar mudah dibaca di Telegram.
 """
 
-gemini_config = types.GenerateContentConfig(
-    system_instruction=SYSTEM_INSTRUCTION,
-    tools=[cari_data, tambah_data, update_data, hapus_data, export_ke_excel],
-    temperature=0.1,
-)
+TOOL_FUNCTIONS = (cari_data, tambah_data, update_data, hapus_data, export_ke_excel)
 
 # Menyimpan sesi chat per user Telegram
 user_chats = {}
+user_identities = {}
 
 
 def is_authorized(user_id: int | None) -> bool:
@@ -89,17 +100,129 @@ def is_authorized(user_id: int | None) -> bool:
     return user_id in ALLOWED_USERS
 
 
-def create_new_chat():
+def _identity_for_user(user):
+    if user is None:
+        return {
+            "telegram_user_id": None,
+            "telegram_name": None,
+            "telegram_username": None,
+        }
+
+    name = " ".join(
+        part for part in (user.first_name, user.last_name) if part
+    )
+    return {
+        "telegram_user_id": user.id,
+        "telegram_name": name or None,
+        "telegram_username": user.username,
+    }
+
+
+def _remember_user(user) -> None:
+    if user is not None:
+        user_identities[user.id] = _identity_for_user(user)
+
+
+def _record_activity_safely(user, action: str, outcome: str) -> None:
+    identity = _identity_for_user(user)
+    try:
+        record_activity(**identity, action=action, outcome=outcome)
+    except Exception:
+        logger.exception(
+            "Could not persist Telegram activity (action=%s, user_id=%s).",
+            action,
+            identity["telegram_user_id"],
+        )
+
+
+def _tool_target_id(action: str, arguments: dict, result=None) -> int | None:
+    target_id = arguments.get("id_pelanggan")
+    if target_id is not None:
+        try:
+            return int(target_id)
+        except (TypeError, ValueError):
+            return None
+
+    if action == "tambah_data" and isinstance(result, str):
+        match = re.search(r"\bID\s+(\d+)\b", result)
+        if match:
+            return int(match.group(1))
+    return None
+
+
+def _tool_succeeded(action: str, result) -> bool:
+    if action == "cari_data":
+        return True
+    success_prefixes = {
+        "tambah_data": "Berhasil menambahkan baris",
+        "update_data": "Data ID ",
+        "hapus_data": "Baris dengan ID ",
+        "export_ke_excel": "Berhasil mengekspor ",
+    }
+    success_prefix = success_prefixes.get(action)
+    return (
+        isinstance(result, str)
+        and success_prefix is not None
+        and result.startswith(success_prefix)
+    )
+
+
+def _complete_activity_safely(
+    activity_id: int, outcome: str, target_id: int | None
+) -> None:
+    try:
+        complete_activity(activity_id, outcome, target_id)
+    except Exception:
+        logger.exception(
+            "Could not finalize activity log entry %s; it remains started.",
+            activity_id,
+        )
+
+
+def _audited_tool(function, user_id: int):
+    @functools.wraps(function)
+    def execute(*args, **kwargs):
+        identity = user_identities.get(user_id)
+        if identity is None:
+            raise RuntimeError("Telegram actor context is missing for tool call.")
+
+        action = function.__name__
+        target_id = _tool_target_id(action, kwargs)
+        activity_id = start_activity(
+            **identity,
+            action=action,
+            target_id=target_id,
+        )
+        try:
+            result = function(*args, **kwargs)
+        except Exception:
+            _complete_activity_safely(activity_id, "failed", target_id)
+            raise
+
+        outcome = "success" if _tool_succeeded(action, result) else "failed"
+        target_id = _tool_target_id(action, kwargs, result)
+        _complete_activity_safely(activity_id, outcome, target_id)
+        return result
+
+    return execute
+
+
+def create_new_chat(user_id: int):
     client = next(gemini_client_cycle)
+    config = types.GenerateContentConfig(
+        system_instruction=SYSTEM_INSTRUCTION,
+        tools=[_audited_tool(function, user_id) for function in TOOL_FUNCTIONS],
+        temperature=0.1,
+    )
     return client.chats.create(
         model=GEMINI_MODEL,
-        config=gemini_config,
+        config=config,
     )
 
 
 def get_or_create_chat(user_id: int):
     if user_id not in user_chats:
-        user_chats[user_id] = create_new_chat()
+        user_chats[user_id] = create_new_chat(user_id)
     return user_chats[user_id]
 
 
@@ -120,21 +243,25 @@ def extract_called_tools(response) -> list[str]:
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     user = update.effective_user
     if not is_authorized(user.id if user else None):
+        _record_activity_safely(user, "start", "denied")
         if update.message:
             await update.message.reply_text(
                 "⛔ Akses ditolak. ID Anda tidak terdaftar."
             )
         return
 
-    user_chats[user.id] = create_new_chat()
+    _remember_user(user)
+    user_chats[user.id] = create_new_chat(user.id)
+    _record_activity_safely(user, "start", "success")
 
     help_text = (
-        "Halo! Saya asisten database pelanggan Anda.\n\n"
+        "Halo! Saya asisten data pelanggan dari Excel.\n\n"
         "Contoh perintah yang bisa kamu gunakan:\n"
-        "- *Cari pelanggan yang alamatnya di Jalan Example*\n"
-        "- *Tambah data Rina, alamat Jl. Sudirman No 5, HP 08112233, keterangan VIP*\n"
-        "- *Ubah keterangan Budi Santoso jadi Lunas*\n"
-        "- *Hapus data Andi Wijaya*\n"
+        "- *Cari pelanggan bernama AA*\n"
+        "- *Cari NOTEL 14000000001 dengan ASSET_STATUS Active*\n"
+        "- *Tambah data NAMA Rina, NOTEL 08112233, STO PATI, ASSET_STATUS Active*\n"
+        "- *Ubah ALAMAT baris ID 2 menjadi Jalan Baru*\n"
+        "- *Hapus data ID 2*\n"
         "- *Export data ke Excel*\n\n"
         "Perintah utilitas:\n"
         "- `/reset` — Mulai ulang sesi percakapan AI"
@@ -145,17 +272,21 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
 async def reset_chat(update: Update, context: ContextTypes.DEFAULT_TYPE):
     user = update.effective_user
     if not is_authorized(user.id if user else None):
+        _record_activity_safely(user, "reset", "denied")
         if update.message:
             await update.message.reply_text("⛔ Akses ditolak.")
         return
 
-    user_chats[user.id] = create_new_chat()
+    _remember_user(user)
+    user_chats[user.id] = create_new_chat(user.id)
+    _record_activity_safely(user, "reset", "success")
     await update.message.reply_text("🔄 Sesi percakapan telah direset.")
 
 
 async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
     user = update.effective_user
     if not is_authorized(user.id if user else None):
+        _record_activity_safely(user, "message", "denied")
         if update.message:
             await update.message.reply_text("⛔ Akses ditolak.")
         return
@@ -163,6 +294,7 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if not update.message or not update.message.text:
         return
 
+    _remember_user(user)
     user_text = update.message.text.strip()
     chat_session = get_or_create_chat(user.id)
 
@@ -199,6 +331,7 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
             os.remove(excel_file)
 
     except Exception as e:
+        _record_activity_safely(user, "message", "failed")
         logger.exception("Gagal memproses pesan user")
         await update.message.reply_text(f"⚠️ Terjadi kesalahan sistem: {str(e)}")
 
@@ -208,6 +341,7 @@ def main():
     if not token:
         raise ValueError("TELEGRAM_BOT_TOKEN belum diatur di environment / file .env")
 
+    initialize_database()
     app = Application.builder().token(token).build()
 
     app.add_handler(CommandHandler("start", start))

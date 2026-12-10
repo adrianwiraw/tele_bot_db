@@ -1,6 +1,6 @@
-python-telegram-bot==21.6
-google-genai==0.8.0
-mysql-connector-python==9.0.0
-python-dotenv==1.0.1
-pandas==2.2.3
-openpyxl==3.1.5
+python-telegram-bot>=21.0
+google-genai>=1.68.0
+mysql-connector-python>=9.0.0
+pandas>=2.2.0
+openpyxl>=3.1.2
+python-dotenv>=1.0.1

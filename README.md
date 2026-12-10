@@ -1,16 +1,18 @@
 # Telegram AI Database Bot (Gemini + MySQL + Docker)
 
-Chatbot Telegram berbasis **Python**, **Google Gemini (`google-genai`)**, dan **MySQL** untuk mengelola data pelanggan secara interaktif menggunakan bahasa alami (**CRUD**: Create, Read, Update, Delete), pencarian filter (misalnya berdasarkan alamat), konfirmasi sebelum hapus data, serta *export* data ke file Excel (`.xlsx`) yang dikirim langsung ke chat Telegram.
+Chatbot Telegram berbasis **Python**, **Google Gemini (`google-genai`)**, dan **MySQL** untuk mengelola data dari workbook Excel secara interaktif menggunakan bahasa alami (**CRUD**: Create, Read, Update, Delete), pencarian filter pada kolom Excel, konfirmasi sebelum hapus data, serta *export* ke file Excel (`.xlsx`) yang dikirim langsung ke chat Telegram.
 
 ---
 
 ## Fitur Utama
 
-- **Pencarian & Filter Cerdas (`cari_data`):** Mencari data berdasarkan `nama`, `alamat`, atau `keterangan` menggunakan pencocokan parsial (`LIKE`).
-- **Operasi CRUD (`tambah_data`, `update_data`, `hapus_data`):** Menambah data baru, mengubah data berdasarkan ID, dan menghapus data dengan alur konfirmasi sebelum eksekusi.
+- **Pencarian & Filter Cerdas (`cari_data`):** Mencari dengan pencocokan parsial pada kolom-kolom workbook seperti `NAMA`, `NOTEL`, `STO`, dan `ASSET_STATUS`.
+- **Operasi CRUD (`tambah_data`, `update_data`, `hapus_data`):** Mendukung pengisian field sebagian atau seluruh 23 kolom; field yang tidak diberikan saat tambah menjadi `NULL`, sedangkan update hanya mengubah field yang diberikan.
+- **Baca & hapus data:** Filter baca bersifat parsial; tanpa filter, bot membaca semua baris. Penghapusan hanya untuk satu baris berdasarkan ID dan memerlukan konfirmasi—tidak tersedia penghapusan massal.
+- **Riwayat aktivitas Telegram:** Mencatat ID/nama pengguna, aksi, ID baris terkait, hasil, dan waktu ke tabel MySQL `activity_log`, termasuk kegagalan dan akses ditolak; isi pesan dan nilai pelanggan tidak dicatat.
 - **Export ke Excel (`export_ke_excel`):** Mengekspor tabel `pelanggan` menjadi file `.xlsx`, mengirimkannya sebagai dokumen Telegram, lalu menghapus file sementara dari disk.
 - **Kontrol Akses Whitelist:** Membatasi penggunaan bot hanya untuk Telegram User ID yang terdaftar di `ALLOWED_USER_IDS`.
-- **Siap Jalan di Docker:** Terorkestrasi bersama layanan MySQL 8.0 menggunakan `docker-compose.yml` dengan volume data persisten (`mysql_data`).
+- **Siap Jalan di Docker:** Terorkestrasi bersama layanan MySQL 8.0 menggunakan `docker-compose.yml` dengan volume data persisten (`mysql_data`); mendukung Docker Engine dan Compose native di WSL tanpa Docker Desktop.
 
 ---
 
@@ -23,7 +25,7 @@ Chatbot Telegram berbasis **Python**, **Google Gemini (`google-genai`)**, dan **
 3. **Sesi Chat & Indikator Status:** Bot mengambil atau membuat sesi chat per user (`client.chats.create(model="gemini-2.5-flash", config=gemini_config)`) dan mengirim status `typing` ke chat Telegram.
 4. **Keputusan AI (`google-genai`):** Gemini membaca pesan user bersama `SYSTEM_INSTRUCTION` dan daftar fungsi (`cari_data`, `tambah_data`, `update_data`, `hapus_data`, `export_ke_excel`).
    - Jika butuh data/aksi database, Gemini memanggil fungsi yang sesuai dengan argumen terstruktur.
-   - Jika butuh konfirmasi hapus data (sesuai aturan sistem), AI menampilkan detail data terlebih dahulu dan meminta konfirmasi eksplisit sebelum memanggil `hapus_data`.
+   - Jika butuh konfirmasi hapus data, AI menampilkan ID, `NAMA`, `ALAMAT`, `NOTEL`, dan `ASSET_STATUS` terlebih dahulu sebelum memanggil `hapus_data`.
 5. **Eksekusi Layer Database (`database.py`):** Fungsi Python membuka koneksi MySQL (`get_connection()`), menjalankan query berparameter (`%s`) untuk mencegah SQL Injection, melakukan `commit()` untuk perubahan data, dan menutup koneksi.
 6. **Penyusunan Jawaban & Export Excel (`main.py`):**
    - Hasil fungsi dikembalikan ke sesi Gemini untuk dirangkum menjadi balasan yang rapi.
@@ -39,7 +41,7 @@ Chatbot Telegram berbasis **Python**, **Google Gemini (`google-genai`)**, dan **
 [Gemini memanggil cari_data(nama="Andi Wijaya")] ──► [MySQL mengembalikan data ID]
        │
        ▼
-[AI menahan hapus_data & menampilkan detail ID, Nama, Alamat]
+[AI menahan hapus_data & menampilkan detail ID, NAMA, ALAMAT, NOTEL]
        │
        ▼
 [User: "Ya, konfirmasi hapus ID 3"]
