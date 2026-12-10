@@ -6,7 +6,7 @@ Python, Google Gemini, MySQL, dan Docker.
 
 ## Versi Saat Ini
 
-- **Versi aktif:** `v1.4.1`
+- **Versi aktif:** `v1.4.3`
 - **Status:** Patch
 - **Tanggal pembaruan:** `2026-12-10`
 - **Ringkasan:** CRUD MySQL melalui Gemini Function Calling, whitelist
@@ -51,6 +51,16 @@ Gunakan **Conventional Commits** dengan format ringkas berikut:
 ```
 
 ## Riwayat Pembaruan (Changelog)
+
+### `v1.4.3` — 2026-12-10
+
+- `fix(export):` kirim lampiran Excel berdasarkan keberhasilan tool aktual,
+  bukan deteksi function call pada respons Gemini.
+
+### `v1.4.2` — 2026-12-10
+
+- `fix(bot):` format Markdown Gemini ke HTML Telegram agar teks tebal tidak
+  menampilkan tanda bintang mentah.
 
 ### `v1.4.1` — 2026-12-10
 

@@ -2,6 +2,7 @@ import os
 import logging
 import itertools
 import functools
+import html
 import re
 from dotenv import load_dotenv
 from telegram import Update
@@ -92,6 +93,7 @@ TOOL_FUNCTIONS = (cari_data, tambah_data, update_data, hapus_data, export_ke_exc
 # Menyimpan sesi chat per user Telegram
 user_chats = {}
 user_identities = {}
+user_tool_calls = {}
 
 
 def is_authorized(user_id: int | None) -> bool:
@@ -202,6 +204,9 @@ def _audited_tool(function, user_id: int):
         outcome = "success" if _tool_succeeded(action, result) else "failed"
         target_id = _tool_target_id(action, kwargs, result)
         _complete_activity_safely(activity_id, outcome, target_id)
+        user_tool_calls.setdefault(user_id, []).append(
+            (action, outcome == "success")
+        )
         return result
 
     return execute
@@ -226,18 +231,10 @@ def get_or_create_chat(user_id: int):
     return user_chats[user_id]
 
 
-def extract_called_tools(response) -> list[str]:
-    """Mengambil nama function/tool yang dipanggil Gemini pada turn ini."""
-    called = []
-    candidates = getattr(response, "candidates", None) or []
-    for candidate in candidates:
-        content = getattr(candidate, "content", None)
-        parts = getattr(content, "parts", None) or []
-        for part in parts:
-            fn_call = getattr(part, "function_call", None)
-            if fn_call and getattr(fn_call, "name", None):
-                called.append(fn_call.name)
-    return called
+def format_telegram_html(text: str) -> str:
+    escaped_text = html.escape(text)
+    escaped_text = re.sub(r"(?m)^([ \t]*)\* (?=\S)", r"\1• ", escaped_text)
+    return re.sub(r"\*\*(.+?)\*\*", r"<b>\1</b>", escaped_text)
 
 
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -303,21 +300,39 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
         action="typing",
     )
 
-    excel_file = "laporan_pelanggan.xlsx"
+    excel_file = os.path.abspath("laporan_pelanggan.xlsx")
 
     try:
+        user_tool_calls[user.id] = []
         response = chat_session.send_message(user_text)
-        called_tools = extract_called_tools(response)
         reply_text = response.text or "Perintah telah diproses."
+        export_succeeded = any(
+            action == "export_ke_excel" and succeeded
+            for action, succeeded in user_tool_calls[user.id]
+        )
+        export_file_exists = export_succeeded and os.path.isfile(excel_file)
 
-        try:
-            await update.message.reply_text(reply_text, parse_mode="Markdown")
-        except Exception:
-            # Fallback jika karakter pada teks memicu error parse Markdown Telegram
-            await update.message.reply_text(reply_text)
+        export_claim = re.search(
+            r"\b(file|excel|xlsx|export|ekspor|laporan)\b",
+            reply_text,
+            flags=re.IGNORECASE,
+        ) and re.search(
+            r"\b(berhasil|sukses|sudah|telah|dikirim|terlampir|diunduh)\b",
+            reply_text,
+            flags=re.IGNORECASE,
+        )
+        if not export_file_exists and export_claim:
+            reply_text = (
+                "File Excel belum berhasil dibuat atau dilampirkan. "
+                "Silakan coba minta ekspor lagi."
+            )
 
-        # Jika tool export_ke_excel dipanggil dan file berhasil dibuat, kirim ke Telegram
-        if "export_ke_excel" in called_tools and os.path.exists(excel_file):
+        await update.message.reply_text(
+            format_telegram_html(reply_text),
+            parse_mode="HTML",
+        )
+
+        if export_file_exists:
             await context.bot.send_chat_action(
                 chat_id=update.effective_chat.id,
                 action="upload_document",
@@ -334,6 +349,8 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
         _record_activity_safely(user, "message", "failed")
         logger.exception("Gagal memproses pesan user")
         await update.message.reply_text(f"⚠️ Terjadi kesalahan sistem: {str(e)}")
+    finally:
+        user_tool_calls.pop(user.id, None)
 
 
 def main():

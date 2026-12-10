@@ -35,8 +35,10 @@ Chatbot Telegram berbasis **Python**, **Google Gemini (`google-genai`)**, dan **
 5. **Eksekusi Layer Database (`database.py`):** Fungsi Python membuka koneksi MySQL (`get_connection()`), menjalankan query berparameter (`%s`) untuk mencegah SQL Injection, melakukan `commit()` untuk perubahan data, dan menutup koneksi.
 6. **Penyusunan Jawaban & Export Excel (`main.py`):**
    - Hasil fungsi dikembalikan ke sesi Gemini untuk dirangkum menjadi balasan yang rapi.
-   - Bot mengirim balasan teks ke Telegram (dengan *fallback* tanpa `parse_mode="Markdown"` jika karakter tertentu memicu error *parsing* Markdown).
-   - Jika `export_ke_excel` terpanggil dan `laporan_pelanggan.xlsx` tersedia, bot mengirim status `upload_document`, mengunggah file `.xlsx` ke chat, lalu menghapus file lokal (`os.remove`) setelah terkirim.
+   - Bot mengubah format tebal Markdown Gemini ke HTML Telegram dan
+     meng-*escape* teks sebelum mengirim balasan agar format tampil rapi tanpa
+     membiarkan karakter data terbaca sebagai tag HTML.
+   - Jika `export_ke_excel` benar-benar berhasil dan `laporan_pelanggan.xlsx` tersedia, bot mengunggah file `.xlsx` ke chat lalu menghapus file lokal setelah terkirim. Bot tidak mengklaim file terkirim jika tool ekspor tidak berjalan atau file tidak tersedia.
 
 ### 2. Alur Konfirmasi Hapus Data
 
