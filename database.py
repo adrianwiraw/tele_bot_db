@@ -43,6 +43,7 @@ FIELD_COLUMNS = {parameter: column for parameter, column, _ in EXCEL_FIELDS}
 INTEGER_COLUMNS = {"KW_IH", "BLN_TGK"}
 DECIMAL_COLUMNS = {"ARPU", "ADDON_PRICE", "TOT_TGK", "TREMS_REV", "TREMS_REV_REF"}
 EXPECTED_COLUMNS = ("id", *(column for _, column, _ in EXCEL_FIELDS))
+EXCEL_IMPORT_MAX_ROWS = 50_000
 
 
 def get_connection():
@@ -266,10 +267,50 @@ def get_recent_activity(
     with _connection_cursor(dictionary=True) as (_, cursor):
         cursor.execute("SET time_zone = '+00:00'")
         cursor.execute(
-            "SELECT `created_at`, `telegram_user_id`, `telegram_name`, "
+            "SELECT `id`, `created_at`, `telegram_user_id`, `telegram_name`, "
             "`telegram_username`, `action`, `target_id`, `outcome` "
             f"FROM `activity_log` ORDER BY `id` {direction} LIMIT %s",
             (limit,),
+        )
+        return cursor.fetchall()
+
+
+def get_activity_updates(
+    after_id: int,
+    pending_ids: set[int],
+    limit: int = 500,
+) -> list[dict[str, object]]:
+    """Return new activities and status updates for in-progress activities."""
+    if isinstance(after_id, bool) or not isinstance(after_id, int) or after_id < 0:
+        raise ValueError("after_id must be a non-negative integer.")
+    if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 500:
+        raise ValueError("Activity limit must be an integer between 1 and 500.")
+    if any(
+        isinstance(activity_id, bool)
+        or not isinstance(activity_id, int)
+        or activity_id < 1
+        for activity_id in pending_ids
+    ):
+        raise ValueError("pending_ids must contain positive integers.")
+
+    conditions = ["`id` > %s"]
+    parameters: list[int] = [after_id]
+    if pending_ids:
+        ordered_ids = sorted(pending_ids)
+        placeholders = ", ".join(["%s"] * len(ordered_ids))
+        conditions.append(f"`id` IN ({placeholders})")
+        parameters.extend(ordered_ids)
+
+    parameters.append(limit)
+    with _connection_cursor(dictionary=True) as (_, cursor):
+        cursor.execute("SET time_zone = '+00:00'")
+        cursor.execute(
+            "SELECT `id`, `created_at`, `telegram_user_id`, `telegram_name`, "
+            "`telegram_username`, `action`, `target_id`, `outcome` "
+            "FROM `activity_log` "
+            f"WHERE ({' OR '.join(conditions)}) "
+            "ORDER BY `id` ASC LIMIT %s",
+            tuple(parameters),
         )
         return cursor.fetchall()
 
@@ -557,4 +598,91 @@ def export_ke_excel() -> str:
         df.to_excel(file_path, index=False)
         return f"Berhasil mengekspor {len(df)} baris data ke file {file_path}."
     finally:
+        conn.close()
+
+
+def import_excel_file(file_path: str) -> int:
+    """Append validated rows from a matching .xlsx workbook to pelanggan."""
+    frame = pd.read_excel(file_path, dtype=object, engine="openpyxl")
+    if len(frame.index) > EXCEL_IMPORT_MAX_ROWS:
+        raise ValueError(
+            f"File melebihi batas {EXCEL_IMPORT_MAX_ROWS:,} baris."
+        )
+
+    column_names = [column for _, column, _ in EXCEL_FIELDS]
+    normalized_columns = {
+        column.casefold(): column
+        for column in column_names
+    }
+    headers = [
+        str(header).strip().casefold() if header is not None else ""
+        for header in frame.columns
+    ]
+    if len(set(headers)) != len(headers):
+        raise ValueError("Header Excel duplikat; setiap kolom harus unik.")
+
+    allowed_headers = set(normalized_columns) | {"id"}
+    unknown_headers = [header for header in headers if header not in allowed_headers]
+    missing_headers = sorted(set(normalized_columns) - set(headers))
+    if unknown_headers or missing_headers:
+        details = []
+        if missing_headers:
+            missing = ", ".join(normalized_columns[name] for name in missing_headers)
+            details.append(f"kolom wajib tidak ada: {missing}")
+        if unknown_headers:
+            unknown = ", ".join(header or "(kosong)" for header in unknown_headers)
+            details.append(f"kolom tidak dikenal: {unknown}")
+        raise ValueError("Header Excel tidak sesuai; " + "; ".join(details) + ".")
+
+    frame.columns = [
+        "id" if header == "id" else normalized_columns[header]
+        for header in headers
+    ]
+    if "id" in frame.columns:
+        frame = frame.drop(columns=["id"])
+    frame = frame[column_names].astype(object)
+    frame = frame.where(pd.notna(frame), None)
+
+    parameter_by_column = {
+        column: parameter
+        for parameter, column, _ in EXCEL_FIELDS
+    }
+    validated_rows = []
+    for row in frame.to_dict(orient="records"):
+        arguments = {
+            parameter_by_column[column]: row[column]
+            for column in column_names
+        }
+        values = _record_fields(arguments, validate_numeric=True)
+        if values:
+            validated_rows.append(values)
+
+    if not validated_rows:
+        raise ValueError("Tidak ada baris berisi data untuk diimpor.")
+
+    query = (
+        "INSERT INTO `pelanggan` ("
+        + ", ".join(_quote_identifier(column) for column in column_names)
+        + ") VALUES ("
+        + ", ".join(["%s"] * len(column_names))
+        + ")"
+    )
+    parameters = [
+        tuple(row.get(column) for column in column_names)
+        for row in validated_rows
+    ]
+
+    conn = get_connection()
+    cursor = None
+    try:
+        cursor = conn.cursor()
+        cursor.executemany(query, parameters)
+        conn.commit()
+        return len(validated_rows)
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        if cursor is not None:
+            cursor.close()
         conn.close()

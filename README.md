@@ -10,13 +10,16 @@ Chatbot Telegram berbasis **Python**, **Google Gemini (`google-genai`)**, dan **
 - **Operasi CRUD (`tambah_data`, `update_data`, `hapus_data`):** Mendukung pengisian field sebagian atau seluruh 23 kolom; field yang tidak diberikan saat tambah menjadi `NULL`, sedangkan update hanya mengubah field yang diberikan.
 - **Baca & hapus data:** Filter baca bersifat parsial; tanpa filter, bot membaca semua baris. Penghapusan hanya untuk satu baris berdasarkan ID dan memerlukan konfirmasi—tidak tersedia penghapusan massal.
 - **Riwayat aktivitas Telegram:** Mencatat ID/nama pengguna, aksi, ID baris
-  terkait, hasil, dan waktu ke tabel MySQL `activity_log`, termasuk kegagalan
-  dan akses ditolak; isi pesan dan nilai pelanggan tidak dicatat. Riwayat
-  aktivitas hanya di MySQL dan terpisah dari `docker compose logs`, yang
-  digunakan untuk log runtime aplikasi. Jalankan
+  terkait, hasil, dan waktu ke tabel MySQL `activity_log`, termasuk pesan
+  biasa (`message`), aktivitas tool, kegagalan, dan akses ditolak; isi pesan
+  dan nilai pelanggan tidak dicatat. Riwayat aktivitas hanya di MySQL dan
+  terpisah dari `docker compose logs`, yang digunakan untuk log runtime
+  aplikasi. Jalankan
   `docker compose exec -T bot python riwayat.py` untuk melihat urutan terbaru
-  atau tambahkan `--order terlama`.
+  atau tambahkan `--order terlama`. Tambahkan `--follow` untuk mengikuti
+  aktivitas baru tanpa mengulang perintah.
 - **Export ke Excel (`export_ke_excel`):** Mengekspor tabel `pelanggan` menjadi file `.xlsx`, mengirimkannya sebagai dokumen Telegram, lalu menghapus file sementara dari disk.
+- **Impor Excel:** Pengguna whitelist dapat mengirim file `.xlsx` dengan 23 header kolom pelanggan untuk menambahkan baris baru. Impor tidak mengubah data lama dan tidak memeriksa duplikat; kolom `id` dari hasil ekspor diabaikan.
 - **Kontrol Akses Whitelist:** Membatasi penggunaan bot hanya untuk Telegram User ID yang terdaftar di `ALLOWED_USER_IDS`.
 - **Siap Jalan di Docker:** Terorkestrasi bersama layanan MySQL 8.0 menggunakan `docker-compose.yml` dengan volume data persisten (`mysql_data`); mendukung Docker Engine dan Compose native di WSL tanpa Docker Desktop.
 

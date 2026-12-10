@@ -4,6 +4,7 @@ import itertools
 import functools
 import html
 import re
+import tempfile
 from dotenv import load_dotenv
 from telegram import Update
 from telegram.ext import (
@@ -23,6 +24,7 @@ from database import (
     update_data,
     hapus_data,
     export_ke_excel,
+    import_excel_file,
     initialize_database,
     start_activity,
     complete_activity,
@@ -89,6 +91,7 @@ Aturan Penting:
 """
 
 TOOL_FUNCTIONS = (cari_data, tambah_data, update_data, hapus_data, export_ke_excel)
+MAX_EXCEL_UPLOAD_BYTES = 20 * 1024 * 1024
 
 # Menyimpan sesi chat per user Telegram
 user_chats = {}
@@ -280,6 +283,71 @@ async def reset_chat(update: Update, context: ContextTypes.DEFAULT_TYPE):
     await update.message.reply_text("🔄 Sesi percakapan telah direset.")
 
 
+async def handle_excel_upload(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    user = update.effective_user
+    message = update.message
+    if user is None or not is_authorized(user.id):
+        _record_activity_safely(user, "import_excel", "denied")
+        if message:
+            await message.reply_text("⛔ Akses ditolak.")
+        return
+
+    if not message or not message.document:
+        return
+
+    _remember_user(user)
+    document = message.document
+    activity_id = None
+    temporary_path = None
+
+    try:
+        identity = user_identities[user.id]
+        activity_id = start_activity(**identity, action="import_excel")
+
+        filename = document.file_name or ""
+        if os.path.splitext(filename)[1].lower() != ".xlsx":
+            raise ValueError("Format yang didukung hanya file .xlsx.")
+        if (
+            document.file_size is not None
+            and document.file_size > MAX_EXCEL_UPLOAD_BYTES
+        ):
+            raise ValueError("Ukuran file maksimal 20 MB.")
+
+        with tempfile.NamedTemporaryFile(suffix=".xlsx", delete=False) as temp_file:
+            temporary_path = temp_file.name
+
+        telegram_file = await context.bot.get_file(document.file_id)
+        await telegram_file.download_to_drive(custom_path=temporary_path)
+        if os.path.getsize(temporary_path) > MAX_EXCEL_UPLOAD_BYTES:
+            raise ValueError("Ukuran file maksimal 20 MB.")
+
+        inserted_rows = import_excel_file(temporary_path)
+    except ValueError as exc:
+        if activity_id is not None:
+            _complete_activity_safely(activity_id, "failed", None)
+        await message.reply_text(f"File Excel tidak dapat diimpor: {exc}")
+    except Exception:
+        if activity_id is not None:
+            _complete_activity_safely(activity_id, "failed", None)
+        logger.exception("Gagal mengimpor workbook dari Telegram.")
+        await message.reply_text(
+            "⚠️ Gagal mengimpor file Excel. Periksa file dan koneksi database."
+        )
+    else:
+        if activity_id is not None:
+            _complete_activity_safely(activity_id, "success", None)
+        await message.reply_text(
+            f"✅ Berhasil menambahkan {inserted_rows} baris baru ke database. "
+            "Data lama tidak diubah; duplikat tidak diperiksa."
+        )
+    finally:
+        if temporary_path and os.path.exists(temporary_path):
+            try:
+                os.remove(temporary_path)
+            except OSError:
+                logger.exception("Gagal menghapus file Excel sementara.")
+
+
 async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
     user = update.effective_user
     if not is_authorized(user.id if user else None):
@@ -345,6 +413,8 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 )
             os.remove(excel_file)
 
+        _record_activity_safely(user, "message", "success")
+
     except Exception as e:
         _record_activity_safely(user, "message", "failed")
         logger.exception("Gagal memproses pesan user")
@@ -363,6 +433,7 @@ def main():
 
     app.add_handler(CommandHandler("start", start))
     app.add_handler(CommandHandler("reset", reset_chat))
+    app.add_handler(MessageHandler(filters.Document.ALL, handle_excel_upload))
     app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, handle_message))
 
     logger.info("Bot Telegram sedang berjalan dengan model %s...", GEMINI_MODEL)

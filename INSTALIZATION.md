@@ -205,6 +205,12 @@ tekan `Ctrl+C`.
 - **Ekspor:** minta bot mengekspor data pelanggan. Bot membuat file Excel dan
   mengirimkannya ke chat; file sementara lokal akan dibersihkan setelah
   pengiriman berhasil.
+- **Impor Excel:** kirim workbook `.xlsx` sebagai dokumen Telegram. Workbook
+  harus memiliki seluruh 23 header kolom pelanggan; kolom `id` boleh ada dan
+  akan diabaikan. Baris baru ditambahkan ke database, data lama tidak ditimpa,
+  dan duplikat tidak diperiksa. File dibatasi maksimal 20 MB dan 50.000 baris;
+  baris kosong dilewati. Jika ada baris yang tidak valid, seluruh impor
+  dibatalkan agar tidak ada impor sebagian.
 
 ### Riwayat aktivitas Telegram
 
@@ -212,7 +218,8 @@ Bot menyimpan aktivitas pada tabel MySQL `activity_log`: ID dan nama pengguna
 Telegram, username (jika ada), jenis aksi, ID baris terkait, hasil (`success`,
 `failed`, atau `denied`), serta waktu. Aksi yang sedang diproses dapat berstatus
 `started`. Riwayat mencakup operasi data, perintah `/start` dan `/reset`, serta
-akses yang ditolak. Isi pesan Telegram dan nilai field pelanggan tidak disimpan.
+pesan biasa dengan aksi `message` dan akses yang ditolak. Isi pesan Telegram
+dan nilai field pelanggan tidak disimpan.
 Shortcut menampilkan waktu dalam WIB dan membedakan `Telegram ID` pelaku dari
 `target ID` baris pelanggan. Riwayat aktivitas hanya tersimpan di MySQL dan
 dibaca melalui `riwayat.py`; `docker compose logs` tetap terpisah untuk log
@@ -235,6 +242,17 @@ Atur jumlah baris, misalnya 50:
 ```bash
 docker compose exec -T bot python riwayat.py --order terbaru --limit 50
 ```
+
+Untuk terus mengikuti aktivitas baru tanpa mengulang perintah, gunakan:
+
+```bash
+docker compose exec -T bot python riwayat.py --follow
+```
+
+Opsi `-f` juga bisa digunakan sebagai singkatan. Aktivitas baru diperiksa
+setiap dua detik; tekan `Ctrl+C` untuk berhenti. `--follow` menampilkan
+aktivitas terbaru terlebih dahulu dan tidak dapat digabung dengan
+`--order terlama`.
 
 Untuk melihat 100 aktivitas terbaru, buka klien MySQL di container:
 
