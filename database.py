@@ -253,16 +253,21 @@ def record_activity(
         conn.commit()
 
 
-def get_recent_activity(limit: int = 20) -> list[dict[str, object]]:
-    """Return recent activity metadata without message or customer values."""
+def get_recent_activity(
+    limit: int = 20, *, oldest_first: bool = False
+) -> list[dict[str, object]]:
+    """Return ordered activity metadata without message or customer values."""
     if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 500:
         raise ValueError("Activity limit must be an integer between 1 and 500.")
+    if not isinstance(oldest_first, bool):
+        raise ValueError("oldest_first must be a boolean.")
 
+    direction = "ASC" if oldest_first else "DESC"
     with _connection_cursor(dictionary=True) as (_, cursor):
         cursor.execute(
             "SELECT `created_at`, `telegram_user_id`, `telegram_name`, "
             "`telegram_username`, `action`, `target_id`, `outcome` "
-            "FROM `activity_log` ORDER BY `id` DESC LIMIT %s",
+            f"FROM `activity_log` ORDER BY `id` {direction} LIMIT %s",
             (limit,),
         )
         return cursor.fetchall()

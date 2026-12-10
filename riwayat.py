@@ -21,11 +21,20 @@ def main() -> None:
         default=20,
         help="Jumlah aktivitas yang ditampilkan (1-500; default: 20).",
     )
+    parser.add_argument(
+        "--order",
+        choices=("terbaru", "terlama"),
+        default="terbaru",
+        help="Urutan waktu aktivitas (default: terbaru).",
+    )
     args = parser.parse_args()
     if not 1 <= args.limit <= 500:
         parser.error("--limit harus antara 1 dan 500.")
 
-    rows = get_recent_activity(args.limit)
+    rows = get_recent_activity(
+        args.limit,
+        oldest_first=args.order == "terlama",
+    )
     if not rows:
         print("Belum ada riwayat aktivitas.")
         return

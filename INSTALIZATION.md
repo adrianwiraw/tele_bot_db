@@ -214,16 +214,22 @@ Telegram, username (jika ada), jenis aksi, ID baris terkait, hasil (`success`,
 `started`. Riwayat mencakup operasi data, perintah `/start` dan `/reset`, serta
 akses yang ditolak. Isi pesan Telegram dan nilai field pelanggan tidak disimpan.
 
-Shortcut untuk menampilkan 20 aktivitas terbaru:
+Shortcut untuk menampilkan 20 aktivitas terbaru (default):
 
 ```bash
 docker compose exec -T bot python riwayat.py
 ```
 
+Untuk menampilkan aktivitas paling lama terlebih dahulu:
+
+```bash
+docker compose exec -T bot python riwayat.py --order terlama
+```
+
 Atur jumlah baris, misalnya 50:
 
 ```bash
-docker compose exec -T bot python riwayat.py --limit 50
+docker compose exec -T bot python riwayat.py --order terbaru --limit 50
 ```
 
 Untuk melihat 100 aktivitas terbaru, buka klien MySQL di container:
