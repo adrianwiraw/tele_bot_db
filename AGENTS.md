@@ -6,7 +6,7 @@ Python, Google Gemini, MySQL, dan Docker.
 
 ## Versi Saat Ini
 
-- **Versi aktif:** `v1.6.1`
+- **Versi aktif:** `v1.6.6`
 - **Status:** Patch
 - **Tanggal pembaruan:** `2026-12-11`
 - **Ringkasan:** CRUD dan pembaruan batch MySQL melalui Gemini/Excel, whitelist
@@ -51,6 +51,35 @@ Gunakan **Conventional Commits** dengan format ringkas berikut:
 ```
 
 ## Riwayat Pembaruan (Changelog)
+
+### `v1.6.6` — 2026-12-11
+
+- `fix(prompt):` gunakan bahasa pelanggan yang hangat dan profesional untuk
+  instruksi ekspor, impor, hasil operasi, serta pesan lampiran Excel.
+
+### `v1.6.5` — 2026-12-11
+
+- `fix(import):` tambahkan baris baru jika kolom `id` pada workbook belum
+  ditemukan di database, bukan membatalkan seluruh impor.
+
+### `v1.6.4` — 2026-12-11
+
+- `fix(prompt):` tampilkan instruksi impor Excel yang ramah saat pengguna
+  belum melampirkan workbook, tanpa balasan teknis atau pesan sistem.
+- `fix(import):` gunakan pesan pengguna yang jelas untuk format dan ukuran
+  lampiran `.xlsx` yang tidak sesuai.
+
+### `v1.6.3` — 2026-12-11
+
+- `fix(prompt):` bedakan instruksi ekspor dan impor agar mudah dipahami:
+  ekspor memerintahkan bot membuat serta mengirim file Excel, sedangkan impor
+  memerintahkan pengguna mengirim workbook `.xlsx` sebagai lampiran.
+
+### `v1.6.2` — 2026-12-11
+
+- `fix(docker):` hilangkan pemetaan host port MySQL `3306` agar tidak
+  berbenturan dengan container MySQL lain, karena bot mengakses MySQL
+  melalui jaringan internal Compose.
 
 ### `v1.6.1` — 2026-12-11
 

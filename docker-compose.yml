@@ -6,9 +6,6 @@ services:
     environment:
       MYSQL_ROOT_PASSWORD: ${DB_PASSWORD}
       MYSQL_DATABASE: ${DB_NAME}
-    ports:
-      # Opsional: ekspos ke localhost jika ingin akses via phpMyAdmin / DBeaver / TablePlus
-      - "3306:3306"
     volumes:
       - mysql_data:/var/lib/mysql
     healthcheck:

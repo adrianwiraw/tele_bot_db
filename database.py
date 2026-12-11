@@ -602,7 +602,7 @@ def export_ke_excel() -> str:
 
 
 def import_excel_file(file_path: str) -> dict[str, int]:
-    """Insert rows without IDs and update existing rows with valid IDs."""
+    """Insert rows without IDs or with unknown IDs, and update existing IDs."""
     frame = pd.read_excel(file_path, dtype=object, engine="openpyxl")
     if len(frame.index) > EXCEL_IMPORT_MAX_ROWS:
         raise ValueError(
@@ -705,13 +705,6 @@ def import_excel_file(file_path: str) -> dict[str, int]:
                     tuple(update_ids),
                 )
                 existing_ids = {int(row[0]) for row in cursor.fetchall()}
-            missing_ids = sorted(set(update_ids) - existing_ids)
-            if missing_ids:
-                raise ValueError(
-                    "ID berikut tidak ditemukan di database: "
-                    + ", ".join(str(row_id) for row_id in missing_ids)
-                    + "."
-                )
 
         updated_rows = 0
         inserted_rows = 0
@@ -723,9 +716,27 @@ def import_excel_file(file_path: str) -> dict[str, int]:
             + ", ".join(["%s"] * len(insert_columns))
             + ")"
         )
+        insert_with_id_columns = ["id", *insert_columns]
+        insert_with_id_query = (
+            "INSERT INTO `pelanggan` ("
+            + ", ".join(
+                _quote_identifier(column)
+                for column in insert_with_id_columns
+            )
+            + ") VALUES ("
+            + ", ".join(["%s"] * len(insert_with_id_columns))
+            + ")"
+        )
 
         for row_id, values in validated_rows:
             if row_id is not None:
+                if row_id not in existing_ids:
+                    cursor.execute(
+                        insert_with_id_query,
+                        tuple([row_id, *(values.get(column) for column in insert_columns)]),
+                    )
+                    inserted_rows += 1
+                    continue
                 if not values:
                     continue
                 assignments = ", ".join(

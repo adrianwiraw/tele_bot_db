@@ -180,7 +180,7 @@ tekan `Ctrl+C`.
    Tambah data NAMA Rina, NOTEL 08123456789, STO PATI, ASSET_STATUS Active
    Ubah ALAMAT baris ID 3 menjadi Jalan Sudirman No. 5
    Hapus data ID 3
-   Export data ke Excel
+   Ekspor data ke Excel
    ```
 
 ### Perintah bot
@@ -207,10 +207,11 @@ tekan `Ctrl+C`.
   pengiriman berhasil.
 - **Impor Excel:** kirim workbook `.xlsx` sebagai dokumen Telegram. Workbook
   harus memiliki seluruh 23 header kolom pelanggan; kolom `id` boleh ada.
-  Baris berisi `id` valid memperbarui hanya field yang tidak kosong pada baris
-  tersebut. Baris tanpa `id` ditambahkan sebagai baris baru. Nilai kosong pada
-  baris pembaruan tidak mengubah nilai lama. ID duplikat atau tidak ditemukan
-  membatalkan seluruh impor agar tidak ada impor sebagian. File dibatasi
+  Baris berisi `id` yang sudah ada memperbarui hanya field yang tidak kosong
+  pada baris tersebut. Baris tanpa `id` atau berisi `id` baru ditambahkan
+  sebagai baris baru. Nilai kosong pada baris pembaruan tidak mengubah nilai
+  lama. ID duplikat membatalkan seluruh impor agar tidak ada impor sebagian.
+  File dibatasi
   maksimal 20 MB dan 50.000 baris; baris kosong dilewati.
 
 ### Riwayat aktivitas Telegram

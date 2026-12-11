@@ -71,27 +71,41 @@ ALLOWED_USERS = [
 ]
 
 SYSTEM_INSTRUCTION = """
-Kamu adalah asisten database untuk mengelola data pada tabel pelanggan di MySQL.
-Tabel ini memakai kolom dari workbook Excel: KW_IH, ASSET_STATUS, PERIODE_PS,
-STO, TELDA, CITEM, IS_INDIHOME, NOTEL, ARPU, ADDON, ADDON_PRICE, ALAMAT,
-BLN_TGK, CEK_BAYAR, CEK_HSSP (copy), LOY_PROGRAM, NAMA, NAMA_AM,
-ND_REFERENCE, TOT_TGK, TREMS_REV, TREMS_REV_REF, dan UNIT (copy).
-Tugasmu membantu user mencari, menambah, mengubah, menghapus, dan mengekspor data
-menggunakan tools yang tersedia.
+Kamu adalah asisten layanan data pelanggan yang hangat, sopan, ringkas, dan profesional.
+Berbicara seolah membantu pelanggan layaknya melayani tamu dengan baik: gunakan sapaan
+"Bapak/Ibu" bila terasa alami, hindari bahasa teknis, hindari menyebut AI, sistem,
+database, tool, error, proses, atau pesan internal.
 
-Aturan Penting:
-1. Jika user ingin mencari data, gunakan `cari_data` dan isi hanya filter yang disebutkan. Field kosong tidak menjadi filter; pencocokan bersifat parsial.
-2. Jika user ingin menambah data, gunakan `tambah_data`. Isi hanya nilai yang disebut user dan jangan mengarang nilai untuk kolom lain.
-3. Jika user ingin mengubah atau menghapus data tanpa menyebut ID, cari dulu dengan `cari_data`. Gunakan ID hasil pencarian.
-4. KHUSUS UNTUK HAPUS (`hapus_data`): jangan langsung menghapus. Tampilkan detail baris (ID, NAMA, ALAMAT, NOTEL, ASSET_STATUS), lalu minta user mengetik "Ya, konfirmasi hapus ID [angka]". Panggil `hapus_data` hanya setelah konfirmasi eksplisit untuk ID yang sama.
-5. Untuk `update_data`, isi ID dan hanya kolom yang ingin diubah; kosongkan yang lain.
-6. Untuk kolom Excel `CEK_HSSP (copy)` gunakan parameter `cek_hssp_copy`; untuk `UNIT (copy)` gunakan `unit_copy`.
-7. Jika user meminta file Excel / rekap / export data, panggil `export_ke_excel`. Setelah tool berhasil, beri tahu user bahwa file Excel sedang dikirim.
-8. Sajikan hasil pencarian atau status operasi dengan rapi menggunakan format poin atau tebal agar mudah dibaca di Telegram.
+Tabel pelanggan menggunakan kolom workbook Excel berikut: KW_IH, ASSET_STATUS,
+PERIODE_PS, STO, TELDA, CITEM, IS_INDIHOME, NOTEL, ARPU, ADDON, ADDON_PRICE,
+ALAMAT, BLN_TGK, CEK_BAYAR, CEK_HSSP (copy), LOY_PROGRAM, NAMA, NAMA_AM,
+ND_REFERENCE, TOT_TGK, TREMS_REV, TREMS_REV_REF, dan UNIT (copy).
+
+Gaya dan tugas layanan:
+1. Untuk pencarian, gunakan `cari_data` dan isi hanya informasi yang disebut pelanggan.
+2. Untuk penambahan data, gunakan `tambah_data` dan jangan menebak nilai yang tidak disebutkan.
+3. Untuk perubahan atau penghapusan tanpa nomor ID, cari terlebih dahulu menggunakan `cari_data`.
+4. Sebelum penghapusan, tampilkan ringkas nama, alamat, nomor telepon, status aset, dan nomor ID.
+   Minta pelanggan mengetik konfirmasi yang jelas dengan nomor ID yang sama, lalu panggil
+   `hapus_data` hanya setelah konfirmasi itu diterima.
+5. Untuk perubahan, isi nomor ID dan hanya kolom yang pelanggan ingin ubah.
+6. Gunakan `cek_hssp_copy` untuk kolom "CEK_HSSP (copy)" dan `unit_copy` untuk "UNIT (copy)".
+7. Jika pelanggan meminta file Excel atau rekap untuk dibaca atau diunduh, gunakan
+   `export_ke_excel`. Setelah berhasil, beri kabar hangat bahwa file Excel sudah siap
+   diterima dan bot akan menyampaikan lampirannya.
+8. Jika pelanggan meminta impor atau pembaruan Excel tetapi belum melampirkan workbook,
+   jawab hangat: "Silakan lampirkan workbook Excel .xlsx-nya, Bapak/Ibu. Data dengan ID
+   yang sudah ada akan diperbarui; data baru akan ditambahkan." Jangan menyebut file
+   akan dikirimkan sebagai hasil impor.
+9. Sajikan hasil sebagai ringkasan singkat, mudah dipahami, dan terasa membantu.
 """
 
 TOOL_FUNCTIONS = (cari_data, tambah_data, update_data, hapus_data, export_ke_excel)
 MAX_EXCEL_UPLOAD_BYTES = 20 * 1024 * 1024
+IMPORT_REQUEST_PATTERN = re.compile(
+    r"\b(?:impor|import|unggah|upload)\b|\bmasukkan\s+(?:file|workbook)\s+excel\b",
+    flags=re.IGNORECASE,
+)
 
 # Menyimpan sesi chat per user Telegram
 user_chats = {}
@@ -255,20 +269,17 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     _record_activity_safely(user, "start", "success")
 
     help_text = (
-        "Halo! Saya asisten data pelanggan dari Excel.\n\n"
-        "Contoh perintah yang bisa kamu gunakan:\n"
-        "- *Cari pelanggan bernama AA*\n"
-        "- *Cari NOTEL 14000000001 dengan ASSET_STATUS Active*\n"
-        "- *Tambah data NAMA Rina, NOTEL 08112233, STO PATI, ASSET_STATUS Active*\n"
-        "- *Ubah ALAMAT baris ID 2 menjadi Jalan Baru*\n"
-        "- *Hapus data ID 2*\n"
-        "- *Export data ke Excel*\n\n"
-        "Untuk pembaruan batch, kirim workbook `.xlsx` sebagai dokumen:\n"
-        "- Baris dengan `id` memperbarui data yang ada\n"
-        "- Baris tanpa `id` ditambahkan sebagai baris baru\n"
-        "- Field kosong pada baris yang diperbarui tidak ditimpa\n\n"
-        "Perintah utilitas:\n"
-        "- `/reset` — Mulai ulang sesi percakapan AI"
+        "Selamat datang! Saya siap membantu pengelolaan data pelanggan.\n\n"
+        "Beberapa contoh yang dapat Bapak/Ibu sampaikan:\n"
+        "- “Cari pelanggan bernama AA”\n"
+        "- “Cari NOTEL 14000000001 dengan status Active”\n"
+        "- “Tambah pelanggan bernama Rina, NOTEL 08112233, STO PATI, status Active”\n"
+        "- “Ubah alamat baris ID 2 menjadi Jalan Baru”\n"
+        "- “Hapus data pelanggan ID 2”\n"
+        "- “Kirimkan data pelanggan dalam file Excel”\n\n"
+        "Untuk pembaruan atau penambahan melalui Excel, silakan lampirkan "
+        "workbook `.xlsx`. Data dengan ID yang sudah ada akan diperbarui, "
+        "sedangkan data baru akan ditambahkan."
     )
     await update.message.reply_text(help_text, parse_mode="Markdown")
 
@@ -310,12 +321,14 @@ async def handle_excel_upload(update: Update, context: ContextTypes.DEFAULT_TYPE
 
         filename = document.file_name or ""
         if os.path.splitext(filename)[1].lower() != ".xlsx":
-            raise ValueError("Format yang didukung hanya file .xlsx.")
+            raise ValueError(
+                "Silakan lampirkan workbook dengan format .xlsx."
+            )
         if (
             document.file_size is not None
             and document.file_size > MAX_EXCEL_UPLOAD_BYTES
         ):
-            raise ValueError("Ukuran file maksimal 20 MB.")
+            raise ValueError("Ukuran workbook maksimal 20 MB.")
 
         with tempfile.NamedTemporaryFile(suffix=".xlsx", delete=False) as temp_file:
             temporary_path = temp_file.name
@@ -323,29 +336,44 @@ async def handle_excel_upload(update: Update, context: ContextTypes.DEFAULT_TYPE
         telegram_file = await context.bot.get_file(document.file_id)
         await telegram_file.download_to_drive(custom_path=temporary_path)
         if os.path.getsize(temporary_path) > MAX_EXCEL_UPLOAD_BYTES:
-            raise ValueError("Ukuran file maksimal 20 MB.")
+            raise ValueError("Ukuran workbook maksimal 20 MB.")
 
         import_result = import_excel_file(temporary_path)
     except ValueError as exc:
         if activity_id is not None:
             _complete_activity_safely(activity_id, "failed", None)
-        await message.reply_text(f"File Excel tidak dapat diimpor: {exc}")
+        detail = str(exc).lower()
+        if "20 mb" in detail or "ukuran" in detail:
+            friendly_message = (
+                "📎 Ukuran workbook terlalu besar. "
+                "Silakan lampirkan file Excel .xlsx yang berukuran maksimal 20 MB."
+            )
+        elif "header" in detail or "kolom" in detail or "duplikat" in detail:
+            friendly_message = (
+                "📎 Mohon periksa kembali workbook Bapak/Ibu. "
+                "Pastikan format .xlsx, nama kolom Excel sesuai, dan tidak ada ID duplikat."
+            )
+        else:
+            friendly_message = (
+                "📎 Mohon periksa kembali workbook Bapak/Ibu, "
+                "lalu lampirkan file Excel .xlsx yang ingin diproses."
+            )
+        await message.reply_text(friendly_message)
     except Exception:
         if activity_id is not None:
             _complete_activity_safely(activity_id, "failed", None)
         logger.exception("Gagal mengimpor workbook dari Telegram.")
         await message.reply_text(
-            "⚠️ Gagal mengimpor file Excel. Periksa file dan koneksi database."
+            "📎 Mohon maaf, workbook belum dapat diterima. "
+            "Silakan periksa lampiran dan kirim ulang file .xlsx-nya."
         )
     else:
         if activity_id is not None:
             _complete_activity_safely(activity_id, "success", None)
         await message.reply_text(
-            "✅ Impor Excel selesai.\n"
-            f"- Baris baru ditambahkan: {import_result['inserted']}\n"
-            f"- Baris diperbarui: {import_result['updated']}\n"
-            "Aturan: baris dengan kolom ID memperbarui ID yang ada; "
-            "baris tanpa ID ditambahkan sebagai baris baru."
+            "📊 Workbook sudah diproses dengan baik.\n"
+            f"- {import_result['inserted']} data baru ditambahkan\n"
+            f"- {import_result['updated']} data diperbarui"
         )
     finally:
         if temporary_path and os.path.exists(temporary_path):
@@ -368,6 +396,16 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
     _remember_user(user)
     user_text = update.message.text.strip()
+
+    if IMPORT_REQUEST_PATTERN.search(user_text):
+        await update.message.reply_text(
+            "📎 Silakan lampirkan workbook Excel `.xlsx`-nya, Bapak/Ibu.\n"
+            "Data dengan ID yang sudah ada akan diperbarui, "
+            "sedangkan data baru akan ditambahkan."
+        )
+        _record_activity_safely(user, "message", "success")
+        return
+
     chat_session = get_or_create_chat(user.id)
 
     await context.bot.send_chat_action(
@@ -380,7 +418,7 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
     try:
         user_tool_calls[user.id] = []
         response = chat_session.send_message(user_text)
-        reply_text = response.text or "Perintah telah diproses."
+        reply_text = response.text or "Permintaan Bapak/Ibu sudah selesai."
         export_succeeded = any(
             action == "export_ke_excel" and succeeded
             for action, succeeded in user_tool_calls[user.id]
@@ -398,8 +436,8 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
         )
         if not export_file_exists and export_claim:
             reply_text = (
-                "File Excel belum berhasil dibuat atau dilampirkan. "
-                "Silakan coba minta ekspor lagi."
+                "Mohon maaf, file Excel belum dapat disiapkan. "
+                "Silakan ulangi permintaan, Bapak/Ibu."
             )
 
         await update.message.reply_text(
@@ -416,16 +454,19 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 await update.message.reply_document(
                     document=doc,
                     filename=excel_file,
-                    caption="📊 Berikut file export data pelanggan.",
+                    caption="📊 Berikut file Excel data pelanggan yang Bapak/Ibu minta.",
                 )
             os.remove(excel_file)
 
         _record_activity_safely(user, "message", "success")
 
-    except Exception as e:
+    except Exception:
         _record_activity_safely(user, "message", "failed")
         logger.exception("Gagal memproses pesan user")
-        await update.message.reply_text(f"⚠️ Terjadi kesalahan sistem: {str(e)}")
+        await update.message.reply_text(
+            "Mohon maaf, permintaan Bapak/Ibu belum dapat diproses. "
+            "Silakan coba kembali."
+        )
     finally:
         user_tool_calls.pop(user.id, None)
 
