@@ -19,7 +19,7 @@ Chatbot Telegram berbasis **Python**, **Google Gemini (`google-genai`)**, dan **
   atau tambahkan `--order terlama`. Tambahkan `--follow` untuk mengikuti
   aktivitas baru tanpa mengulang perintah.
 - **Export ke Excel (`export_ke_excel`):** Mengekspor tabel `pelanggan` menjadi file `.xlsx`, mengirimkannya sebagai dokumen Telegram, lalu menghapus file sementara dari disk.
-- **Impor Excel:** Pengguna whitelist dapat mengirim file `.xlsx` dengan 23 header kolom pelanggan untuk menambahkan baris baru. Impor tidak mengubah data lama dan tidak memeriksa duplikat; kolom `id` dari hasil ekspor diabaikan.
+- **Impor Excel:** Pengguna whitelist dapat mengirim file `.xlsx` dengan 23 header kolom pelanggan. Baris yang memiliki `id` valid memperbarui baris yang ada, sedangkan baris tanpa `id` ditambahkan sebagai baris baru. Nilai kosong tidak menimpa data lama, ID yang tidak ditemukan membatalkan seluruh impor, dan duplikat ID ditolak.
 - **Kontrol Akses Whitelist:** Membatasi penggunaan bot hanya untuk Telegram User ID yang terdaftar di `ALLOWED_USER_IDS`.
 - **Siap Jalan di Docker:** Terorkestrasi bersama layanan MySQL 8.0 menggunakan `docker-compose.yml` dengan volume data persisten (`mysql_data`); mendukung Docker Engine dan Compose native di WSL tanpa Docker Desktop.
 

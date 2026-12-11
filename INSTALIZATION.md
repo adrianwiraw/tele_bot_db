@@ -206,11 +206,12 @@ tekan `Ctrl+C`.
   mengirimkannya ke chat; file sementara lokal akan dibersihkan setelah
   pengiriman berhasil.
 - **Impor Excel:** kirim workbook `.xlsx` sebagai dokumen Telegram. Workbook
-  harus memiliki seluruh 23 header kolom pelanggan; kolom `id` boleh ada dan
-  akan diabaikan. Baris baru ditambahkan ke database, data lama tidak ditimpa,
-  dan duplikat tidak diperiksa. File dibatasi maksimal 20 MB dan 50.000 baris;
-  baris kosong dilewati. Jika ada baris yang tidak valid, seluruh impor
-  dibatalkan agar tidak ada impor sebagian.
+  harus memiliki seluruh 23 header kolom pelanggan; kolom `id` boleh ada.
+  Baris berisi `id` valid memperbarui hanya field yang tidak kosong pada baris
+  tersebut. Baris tanpa `id` ditambahkan sebagai baris baru. Nilai kosong pada
+  baris pembaruan tidak mengubah nilai lama. ID duplikat atau tidak ditemukan
+  membatalkan seluruh impor agar tidak ada impor sebagian. File dibatasi
+  maksimal 20 MB dan 50.000 baris; baris kosong dilewati.
 
 ### Riwayat aktivitas Telegram
 

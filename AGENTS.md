@@ -6,10 +6,10 @@ Python, Google Gemini, MySQL, dan Docker.
 
 ## Versi Saat Ini
 
-- **Versi aktif:** `v1.6.0`
+- **Versi aktif:** `v1.6.1`
 - **Status:** Patch
-- **Tanggal pembaruan:** `2026-12-10`
-- **Ringkasan:** CRUD MySQL melalui Gemini Function Calling, whitelist
+- **Tanggal pembaruan:** `2026-12-11`
+- **Ringkasan:** CRUD dan pembaruan batch MySQL melalui Gemini/Excel, whitelist
   Telegram User ID, audit aktivitas MySQL terpisah dari Docker logs,
   shortcut riwayat terbaru/terlama, konfirmasi hapus per ID, CRUD 23 kolom
   Excel, impor dan ekspor `.xlsx`, dan Docker Compose di WSL.
@@ -51,6 +51,11 @@ Gunakan **Conventional Commits** dengan format ringkas berikut:
 ```
 
 ## Riwayat Pembaruan (Changelog)
+
+### `v1.6.1` — 2026-12-11
+
+- `feat(import):` dukung pembaruan baris Excel berbasis kolom `id` tanpa
+  menimpa field kosong, dengan penambahan baris tanpa `id` dalam satu transaksi atomik.
 
 ### `v1.6.0` — 2026-12-10
 

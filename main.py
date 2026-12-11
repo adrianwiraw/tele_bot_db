@@ -263,6 +263,10 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
         "- *Ubah ALAMAT baris ID 2 menjadi Jalan Baru*\n"
         "- *Hapus data ID 2*\n"
         "- *Export data ke Excel*\n\n"
+        "Untuk pembaruan batch, kirim workbook `.xlsx` sebagai dokumen:\n"
+        "- Baris dengan `id` memperbarui data yang ada\n"
+        "- Baris tanpa `id` ditambahkan sebagai baris baru\n"
+        "- Field kosong pada baris yang diperbarui tidak ditimpa\n\n"
         "Perintah utilitas:\n"
         "- `/reset` — Mulai ulang sesi percakapan AI"
     )
@@ -321,7 +325,7 @@ async def handle_excel_upload(update: Update, context: ContextTypes.DEFAULT_TYPE
         if os.path.getsize(temporary_path) > MAX_EXCEL_UPLOAD_BYTES:
             raise ValueError("Ukuran file maksimal 20 MB.")
 
-        inserted_rows = import_excel_file(temporary_path)
+        import_result = import_excel_file(temporary_path)
     except ValueError as exc:
         if activity_id is not None:
             _complete_activity_safely(activity_id, "failed", None)
@@ -337,8 +341,11 @@ async def handle_excel_upload(update: Update, context: ContextTypes.DEFAULT_TYPE
         if activity_id is not None:
             _complete_activity_safely(activity_id, "success", None)
         await message.reply_text(
-            f"✅ Berhasil menambahkan {inserted_rows} baris baru ke database. "
-            "Data lama tidak diubah; duplikat tidak diperiksa."
+            "✅ Impor Excel selesai.\n"
+            f"- Baris baru ditambahkan: {import_result['inserted']}\n"
+            f"- Baris diperbarui: {import_result['updated']}\n"
+            "Aturan: baris dengan kolom ID memperbarui ID yang ada; "
+            "baris tanpa ID ditambahkan sebagai baris baru."
         )
     finally:
         if temporary_path and os.path.exists(temporary_path):

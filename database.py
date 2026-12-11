@@ -601,8 +601,8 @@ def export_ke_excel() -> str:
         conn.close()
 
 
-def import_excel_file(file_path: str) -> int:
-    """Append validated rows from a matching .xlsx workbook to pelanggan."""
+def import_excel_file(file_path: str) -> dict[str, int]:
+    """Insert rows without IDs and update existing rows with valid IDs."""
     frame = pd.read_excel(file_path, dtype=object, engine="openpyxl")
     if len(frame.index) > EXCEL_IMPORT_MAX_ROWS:
         raise ValueError(
@@ -638,9 +638,9 @@ def import_excel_file(file_path: str) -> int:
         "id" if header == "id" else normalized_columns[header]
         for header in headers
     ]
-    if "id" in frame.columns:
-        frame = frame.drop(columns=["id"])
-    frame = frame[column_names].astype(object)
+    has_id_column = "id" in frame.columns
+    import_columns = (["id"] if has_id_column else []) + column_names
+    frame = frame[import_columns].astype(object)
     frame = frame.where(pd.notna(frame), None)
 
     parameter_by_column = {
@@ -648,37 +648,107 @@ def import_excel_file(file_path: str) -> int:
         for parameter, column, _ in EXCEL_FIELDS
     }
     validated_rows = []
-    for row in frame.to_dict(orient="records"):
+    seen_ids: set[int] = set()
+    for row_index, row in enumerate(frame.to_dict(orient="records"), start=2):
+        if has_id_column:
+            raw_id = row["id"] if "id" in row else None
+            row_id = None
+            if raw_id is not None:
+                try:
+                    id_number = Decimal(str(raw_id).strip())
+                    if (
+                        not id_number.is_finite()
+                        or id_number != id_number.to_integral_value()
+                        or id_number <= 0
+                    ):
+                        raise InvalidOperation
+                    row_id = int(id_number)
+                except (InvalidOperation, ValueError):
+                    raise ValueError(
+                        f"ID pada baris Excel {row_index} harus berupa bilangan bulat positif."
+                    )
+                if row_id in seen_ids:
+                    raise ValueError(
+                        f"ID {row_id} duplikat pada workbook pada baris {row_index}."
+                    )
+                seen_ids.add(row_id)
+        else:
+            row_id = None
+
+        row = {
+            column: row[column]
+            for column in column_names
+        }
         arguments = {
             parameter_by_column[column]: row[column]
             for column in column_names
         }
         values = _record_fields(arguments, validate_numeric=True)
-        if values:
-            validated_rows.append(values)
+        if row_id is not None or values:
+            validated_rows.append((row_id, values))
 
     if not validated_rows:
         raise ValueError("Tidak ada baris berisi data untuk diimpor.")
-
-    query = (
-        "INSERT INTO `pelanggan` ("
-        + ", ".join(_quote_identifier(column) for column in column_names)
-        + ") VALUES ("
-        + ", ".join(["%s"] * len(column_names))
-        + ")"
-    )
-    parameters = [
-        tuple(row.get(column) for column in column_names)
-        for row in validated_rows
-    ]
 
     conn = get_connection()
     cursor = None
     try:
         cursor = conn.cursor()
-        cursor.executemany(query, parameters)
+
+        if has_id_column:
+            update_ids = [row_id for row_id, values in validated_rows if row_id is not None]
+            existing_ids: set[int] = set()
+            if update_ids:
+                placeholders = ", ".join(["%s"] * len(update_ids))
+                cursor.execute(
+                    f"SELECT `id` FROM `pelanggan` WHERE `id` IN ({placeholders})",
+                    tuple(update_ids),
+                )
+                existing_ids = {int(row[0]) for row in cursor.fetchall()}
+            missing_ids = sorted(set(update_ids) - existing_ids)
+            if missing_ids:
+                raise ValueError(
+                    "ID berikut tidak ditemukan di database: "
+                    + ", ".join(str(row_id) for row_id in missing_ids)
+                    + "."
+                )
+
+        updated_rows = 0
+        inserted_rows = 0
+        insert_columns = list(column_names)
+        insert_query = (
+            "INSERT INTO `pelanggan` ("
+            + ", ".join(_quote_identifier(column) for column in insert_columns)
+            + ") VALUES ("
+            + ", ".join(["%s"] * len(insert_columns))
+            + ")"
+        )
+
+        for row_id, values in validated_rows:
+            if row_id is not None:
+                if not values:
+                    continue
+                assignments = ", ".join(
+                    f"{_quote_identifier(column)} = %s" for column in values
+                )
+                cursor.execute(
+                    f"UPDATE `pelanggan` SET {assignments} WHERE `id` = %s",
+                    tuple([*values.values(), row_id]),
+                )
+                updated_rows += 1
+                continue
+
+            cursor.execute(
+                insert_query,
+                tuple(values.get(column) for column in insert_columns),
+            )
+            inserted_rows += 1
+
         conn.commit()
-        return len(validated_rows)
+        return {
+            "inserted": inserted_rows,
+            "updated": updated_rows,
+        }
     except Exception:
         conn.rollback()
         raise
